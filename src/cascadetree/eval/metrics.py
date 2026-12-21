@@ -23,14 +23,31 @@ except ImportError:
 
 _TIME_EPS = 1e-9
 _GATE_EPS = 1e-12
+_MISSING = object()
+
+
+def _pred_time(pred: object) -> float:
+    """Return a prediction's timestamp from ``t_sec`` or ``time_s``."""
+    value = getattr(pred, "t_sec", _MISSING)
+    if value is not _MISSING:
+        return float(value)
+    value = getattr(pred, "time_s", _MISSING)
+    if value is not _MISSING:
+        return float(value)
+    raise AttributeError(
+        f"Prediction object of type {type(pred).__name__!r} has neither 't_sec' nor 'time_s'."
+    )
 
 
 class EventPredictionLike(Protocol):
-    """Duck-typed protocol for temporal event predictions."""
+    """Duck-typed protocol for temporal event predictions.
+
+    Implementations must expose ``t_sec`` (``EventPrediction``) or ``time_s``
+    (``cascadetree.tree.PredictedEvent``) for their timestamp.
+    """
 
     video_id: str
     label: str
-    t_sec: float
     score: float
 
 
@@ -125,17 +142,17 @@ def _match_group(
     group_gt: Sequence[GroundTruthEvent],
     tolerance_sec: float,
 ) -> list[tuple[EventPredictionLike, bool]]:
-    """Greedy 1-to-1 temporal matching sorted by score desc, t_sec asc."""
+    """Greedy 1-to-1 temporal matching sorted by score desc, timestamp asc."""
     sorted_preds = sorted(
         group_preds,
-        key=lambda p: (-float(p.score), float(p.t_sec)),
+        key=lambda p: (-float(p.score), _pred_time(p)),
     )
     gt_times = [float(g.t_sec) for g in group_gt]
     matched_gt = [False] * len(gt_times)
 
     results: list[tuple[EventPredictionLike, bool]] = []
     for pred in sorted_preds:
-        pt = float(pred.t_sec)
+        pt = _pred_time(pred)
         best_idx = -1
         best_key: tuple[float, float, int] | None = None
         for idx, gt_t in enumerate(gt_times):
