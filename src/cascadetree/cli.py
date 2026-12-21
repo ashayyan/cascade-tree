@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 import tempfile
 from dataclasses import asdict
@@ -16,7 +17,13 @@ import numpy as np
 import yaml
 
 from cascadetree.device import resolve_device
-from cascadetree.ingest import DummyEncoder, FeatureStore, build_encoder, compute_windows
+from cascadetree.ingest import (
+    DummyEncoder,
+    FeatureStore,
+    build_encoder,
+    compute_windows,
+    extract_window_frames,
+)
 from cascadetree.tree import CascadeTree, load_tree_spec, tree_spec_from_dict
 
 _DEVICE_CHOICES = ("auto", "rocm", "cuda", "mps", "cpu")
@@ -104,12 +111,105 @@ def _cmd_validate_spec(args: argparse.Namespace) -> int:
     return 0
 
 
+def _probe_video(video_path: Path) -> tuple[float, float]:
+    """Probe a video file's duration (seconds) and FPS via OpenCV."""
+    try:
+        import cv2  # type: ignore[import-not-found]
+    except ImportError as exc:
+        raise RuntimeError(
+            "OpenCV (cv2) is required to ingest video files. "
+            "Install opencv-python-headless or cascadetree[vision]."
+        ) from exc
+
+    if not video_path.exists():
+        raise FileNotFoundError(f"Video file not found: {video_path}")
+    if not video_path.is_file():
+        raise RuntimeError(f"Video path is not a file: {video_path}")
+
+    cap = cv2.VideoCapture(str(video_path))
+    try:
+        if not cap.isOpened():
+            raise RuntimeError(f"Failed to open or read video file: {video_path}")
+
+        fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+        frame_count = float(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0.0)
+        if not math.isfinite(fps) or fps <= 0.0:
+            raise RuntimeError(
+                f"Failed to determine valid FPS for video file: {video_path} (got {fps!r})."
+            )
+        if not math.isfinite(frame_count) or frame_count <= 0.0:
+            raise RuntimeError(
+                f"Failed to determine valid frame count for video file: {video_path} "
+                f"(got {frame_count!r})."
+            )
+        duration_s = frame_count / fps
+        if not math.isfinite(duration_s) or duration_s <= 0.0:
+            raise RuntimeError(
+                f"Failed to determine valid duration for video file: {video_path} "
+                f"(got {duration_s!r})."
+            )
+        return duration_s, fps
+    finally:
+        cap.release()
+
+
 def _cmd_ingest(args: argparse.Namespace) -> int:
+    store_dir = Path(args.store)
+
+    if args.video is not None:
+        video_path = Path(args.video)
+        if args.num_frames < 1:
+            raise ValueError(f"--num-frames must be >= 1, got {args.num_frames!r}.")
+
+        duration_s, fps = _probe_video(video_path)
+        windows = compute_windows(
+            duration_s=duration_s,
+            window_s=args.window_s,
+            stride_s=args.stride_s,
+        )
+        frames = [
+            extract_window_frames(video_path, window, num_frames=args.num_frames)
+            for window in windows
+        ]
+
+        encoder_kwargs: dict[str, Any] = {}
+        if args.backbone == "dummy":
+            encoder_kwargs["dim"] = args.dim
+        elif args.model_id is not None:
+            encoder_kwargs["model_id"] = args.model_id
+        encoder = build_encoder(args.backbone, device=args.device, **encoder_kwargs)
+        embeddings = encoder.encode_windows(frames)
+
+        device_info = getattr(encoder, "device_info", None)
+        resolved_device = (
+            device_info.backend if device_info is not None else resolve_device(args.device).backend
+        )
+
+        window_tuples = [(w.window_idx, w.start_s, w.end_s) for w in windows]
+        with FeatureStore(store_dir) as store:
+            store.register_video(args.video_id, str(video_path), duration_s, fps)
+            store.save_embeddings(args.video_id, encoder.name, window_tuples, embeddings)
+
+        _print_json(
+            {
+                "video_id": args.video_id,
+                "video_path": str(video_path),
+                "backbone": encoder.name,
+                "device": resolved_device,
+                "duration_s": duration_s,
+                "fps": fps,
+                "num_windows": len(windows),
+                "embedding_dim": int(embeddings.shape[1]),
+                "store_dir": str(store_dir),
+            }
+        )
+        return 0
+
     if args.backbone != "dummy":
         raise RuntimeError(
             f"Backbone {args.backbone!r} requires real decoded video frames. "
-            "Use --backbone dummy for offline synthetic ingestion, or call "
-            "extract_window_frames() with build_encoder() from Python."
+            "Pass --video <path.mp4> to ingest a real video, or use --backbone dummy "
+            "for offline synthetic ingestion."
         )
 
     windows = compute_windows(
@@ -121,7 +221,6 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
     encoder = build_encoder("dummy", device=args.device, dim=args.dim)
     embeddings = encoder.encode_windows(frames)
 
-    store_dir = Path(args.store)
     window_tuples = [(w.window_idx, w.start_s, w.end_s) for w in windows]
     with FeatureStore(store_dir) as store:
         store.register_video(args.video_id, f"synthetic://{args.video_id}", args.duration, 0.0)
@@ -328,8 +427,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ingest_parser.add_argument("--store", required=True, help="FeatureStore directory.")
     ingest_parser.add_argument("--video-id", required=True, help="Unique video identifier.")
-    ingest_parser.add_argument(
-        "--duration", required=True, type=float, help="Video duration in seconds."
+    source_group = ingest_parser.add_mutually_exclusive_group(required=True)
+    source_group.add_argument(
+        "--video",
+        default=None,
+        type=Path,
+        help="Path to a video file to decode and ingest.",
+    )
+    source_group.add_argument(
+        "--duration",
+        default=None,
+        type=float,
+        help="Synthetic video duration in seconds (for --backbone dummy).",
     )
     ingest_parser.add_argument(
         "--window-s", default=2.0, type=float, help="Window length in seconds (default: 2.0)."
@@ -338,10 +447,22 @@ def build_parser() -> argparse.ArgumentParser:
         "--stride-s", default=0.5, type=float, help="Window stride in seconds (default: 0.5)."
     )
     ingest_parser.add_argument(
+        "--num-frames",
+        default=4,
+        type=int,
+        help="Number of frames to sample per window when using --video (default: 4).",
+    )
+    ingest_parser.add_argument(
         "--backbone",
         default="dummy",
         choices=_BACKBONE_CHOICES,
         help="Encoder backbone (default: dummy).",
+    )
+    ingest_parser.add_argument(
+        "--model-id",
+        default=None,
+        type=str,
+        help="Optional HuggingFace model ID override for siglip2/vjepa2 encoders.",
     )
     ingest_parser.add_argument(
         "--device",
