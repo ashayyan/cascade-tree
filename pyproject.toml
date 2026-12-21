@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cascadetree"
+version = "0.1.0"
+description = "Open-source cascading decision-tree engine for raw video and images"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "scikit-learn>=1.4",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+vision = ["torch>=2.3", "transformers>=4.46", "opencv-python-headless>=4.9", "pillow>=10.0"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+cascadetree = "cascadetree.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
