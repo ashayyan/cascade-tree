@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "cascadetree"
 version = "0.1.0"
 description = "Open-source cascading decision-tree engine for raw video and images"
+readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.11"
 dependencies = [
