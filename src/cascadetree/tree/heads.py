@@ -41,7 +41,7 @@ class CalibratedNodeHead:
         if len(counts) < 2:
             raise ValueError(f"Training needs at least 2 classes, got {sorted(counts)}.")
 
-        estimator = LogisticRegression(max_iter=1000, class_weight="balanced", C=1.0)
+        estimator = LogisticRegression(max_iter=1000, class_weight="balanced")
         rarest = min(counts.values())
         if rarest >= _MIN_SAMPLES_TO_CALIBRATE:
             estimator = CalibratedClassifierCV(
