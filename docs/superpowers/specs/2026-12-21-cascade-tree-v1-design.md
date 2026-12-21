@@ -206,3 +206,10 @@ cascade-tree/
 ```
 
 Heavy implementation and test suites will be delegated via **Devin CLI (`devin-delegate`) first**, with Claude Code (`claude-delegate`) and Antigravity (`agy-delegate`) as backups, supervised and diff-reviewed before landing each task.
+
+---
+
+## 8. Data Privacy and Repository Hygiene
+
+- This repository is open source (Apache-2.0). Never read, copy, reference, or commit any files, frames, clips, embeddings, or exports from `/workspace/saff-plus-matches/` (strictly private; Match 3 `Jerash FC vs Jubbah Club.mp4` is a frozen holdout for Ahmed's research paper and must never be touched).
+- All benchmarks, tests, and example configs in this repo must use only open-access datasets (such as SoccerTrack v2), public CC-BY media, or deterministic synthetic fixtures.
