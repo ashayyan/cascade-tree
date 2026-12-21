@@ -1,6 +1,6 @@
 # CascadeTree Phase 0 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Delegate heavy implementation and test runs to Devin CLI (`devin-delegate`) first, with Claude Code (`claude-delegate`) and Antigravity (`agy-delegate`) as backups. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Split implementation between Antigravity CLI (`agy-delegate`) in orchestrator mode (Neon `gemini-pro-orchestrator-neon` for heavy work, Helium `gemini-helium-high` for sidekick tasks) and Claude Code CLI (`claude-delegate`, `opus` with `effort=high`). Do not use Devin CLI. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build and verify the Phase 0 CascadeTree core engine (`device`, `ingest`, `tree`, `eval`, and `cli`) so we can run the SoccerTrack v2 3-way ablation, shortcut red-team check, and non-football generality test before building any Phase 1 UI.
 

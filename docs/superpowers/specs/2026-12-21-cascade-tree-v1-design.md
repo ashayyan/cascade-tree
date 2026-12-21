@@ -205,7 +205,7 @@ cascade-tree/
     test_eval.py
 ```
 
-Heavy implementation and test suites will be delegated via **Devin CLI (`devin-delegate`) first**, with Claude Code (`claude-delegate`) and Antigravity (`agy-delegate`) as backups, supervised and diff-reviewed before landing each task.
+Heavy implementation and test suites will be split between **Antigravity CLI (`agy-delegate`)** in orchestrator mode (**Neon** `gemini-pro-orchestrator-neon` for heavy work, **Helium** `gemini-helium-high` for sidekick tasks) and **Claude Code CLI (`claude-delegate`)** using **Opus (`opus`, `effort=high`)**, supervised and diff-reviewed before landing each task.
 
 ---
 
