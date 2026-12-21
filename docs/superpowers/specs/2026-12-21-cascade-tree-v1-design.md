@@ -213,3 +213,23 @@ Heavy implementation and test suites will be delegated via **Devin CLI (`devin-d
 
 - This repository is open source (Apache-2.0). Never read, copy, reference, or commit any files, frames, clips, embeddings, or exports from `/workspace/saff-plus-matches/` (strictly private; Match 3 `Jerash FC vs Jubbah Club.mp4` is a frozen holdout for Ahmed's research paper and must never be touched).
 - All benchmarks, tests, and example configs in this repo must use only open-access datasets (such as SoccerTrack v2), public CC-BY media, or deterministic synthetic fixtures.
+
+---
+
+## 9. Multi-Backend Compute Device Selection (AMD ROCm, NVIDIA CUDA, MPS, CPU)
+
+All encoding, head training, and inference entrypoints accept `--device auto|rocm|cuda|mps|cpu` (and `device:` in `tree.yaml`):
+
+- **`rocm` (AMD GPUs, including Ahmed's Radeon RX 7900 XT / RDNA 3 `gfx1100`, 20 GB VRAM):**
+  - Uses PyTorch built with ROCm (`torch.version.hip is not None` and `torch.cuda.is_available()`).
+  - Resolves to `torch.device("cuda")` (PyTorch's HIP backend exposes ROCm devices under the `"cuda"` device string), logs the AMD device name and ROCm/HIP version clearly, and uses `torch.bfloat16` or `torch.float16` autocast for fast V-JEPA 2 and SigLIP 2 encoding.
+  - Fails fast with an actionable install hint (`pip install torch --index-url https://download.pytorch.org/whl/rocm6.2`) if `--device rocm` is explicitly requested on a non-ROCm PyTorch build.
+- **`cuda` (NVIDIA GPUs):**
+  - Requires `torch.cuda.is_available()` and `torch.version.cuda is not None` (and `torch.version.hip is None`).
+  - Uses `torch.device("cuda")` with `float16`/`bfloat16` autocast.
+- **`mps` (Apple Silicon):**
+  - Uses `torch.device("mps")` when `torch.backends.mps.is_available()`.
+- **`cpu` (Universal fallback):**
+  - Uses `torch.device("cpu")` in `float32`, respecting `OMP_NUM_THREADS` / `--threads`.
+- **`auto` (Default):**
+  - Priority order: `rocm` -> `cuda` -> `mps` -> `cpu`.
