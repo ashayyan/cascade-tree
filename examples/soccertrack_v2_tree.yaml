@@ -1,0 +1,38 @@
+# CascadeTree spec for the SoccerTrack v2 Phase 0 Go/No-Go benchmark.
+# Raw BAS classes map onto these leaves via cascadetree.eval.SOCCERTRACK_V2_CLASS_MAP.
+# Run: python scripts/run_phase0_benchmark.py --dataset soccertrack-v2 --data-dir <dir>
+name: soccertrack_v2_phase0
+version: "1.0"
+backbone: siglip2
+window_s: 2.0
+stride_s: 1.0
+nodes:
+  - id: on_ball_action
+    type: binary
+    classes: [none, on_ball_action]
+    # Low enough that Stage 1 can trade precision for recall under the FP budget.
+    threshold: 0.30
+    lookahead_windows: 0
+    description: Stage 1 trigger - is any player acting on the ball in this window?
+
+  - id: action_family
+    type: multiclass
+    classes: [pass, drive, shot, set_piece, defensive]
+    parent: on_ball_action
+    parent_trigger: on_ball_action
+    # Also the hard-routing gate for pass_subtype (baseline B). A calibrated 5-way
+    # head rarely exceeds ~0.7, so the gate/emission threshold must sit well below it.
+    threshold: 0.45
+    lookahead_windows: 0
+    description: "Pass, Drive, Shot, set piece (Free Kick, Throw In), defensive (Block, Tackle)."
+
+  - id: pass_subtype
+    type: binary
+    classes: [short_pass, high_or_cross]
+    parent: action_family
+    parent_trigger: pass
+    # Compared against the joint path probability p(action) * p(pass) * p(subtype).
+    threshold: 0.25
+    # Ball flight after the kick (t+1, t+2) separates ground passes from lofted ones.
+    lookahead_windows: 2
+    description: Ground pass vs High Pass / Cross.

@@ -1,9 +1,9 @@
 # CascadeTree Handover Log
 
-Last updated: 2026-12-22 02:08 (Asia/Riyadh, UTC+3)
+Last updated: 2026-12-22 16:50 (Asia/Riyadh, UTC+3)
 Repository: `https://github.com/ashayyan/cascade-tree`
 Local path: `/workspace/cascade-tree`
-Active branch: `master`
+Active branch: `master` (SoccerTrack v2 benchmark work is on `feat/soccertrack-benchmark`)
 
 This file is the running engineering log for any human or AI agent picking up `CascadeTree`. Update it after every shipped milestone.
 
@@ -100,6 +100,27 @@ Verification evidence:
 - `OMP_NUM_THREADS=2 .venv/bin/pytest tests/ -W error::FutureWarning -q` -> **163 passed, 0 failed, 0 warnings** (3.12s).
 - Live SigLIP 2 smoke test on CPU (`torch 2.16.0+cpu`, `transformers 5.27.1`, `cv2 5.1.0`): `SigLIP2Encoder(model_id='google/siglip2-base-patch16-224', device='cpu')` returned `(1, 768) float32`, `norm=1.0`.
 - CLI smoke checks: `.venv/bin/cascadetree device --device cpu` and `.venv/bin/cascadetree demo` both exited `0` with valid JSON.
+
+### Milestone 2: SoccerTrack v2 loader + Phase 0 benchmark runner (branch `feat/soccertrack-benchmark`, 2026-12-22)
+
+Uncommitted work found in `/workspace/cascade-tree-soccertrack` was reviewed, verified, and pushed to branch `feat/soccertrack-benchmark` (not merged into `master`).
+
+Added:
+- `src/cascadetree/eval/soccertrack.py`: SoccerTrack v2 BAS event loader (list or dict JSON, ms to seconds), GSR subject-box loader, match discovery by stem, the official 6/2/2 match split, and a seeded match-level fallback split for partial downloads. Leakage checks run on every split.
+- `examples/soccertrack_v2_tree.yaml`: 3-node tree (on_ball_action, action_family, pass_subtype with 2-window lookahead).
+- `scripts/run_phase0_benchmark.py`: one-command runner with `--dataset synthetic|soccertrack-v2|ucf101-subset`, `--backbone dummy|siglip2|vjepa2`, `--device auto|rocm|cuda|mps|cpu`, and JSON/Markdown Go/No-Go reports. A missing dataset exits 2 with download instructions.
+- `tests/test_soccertrack_benchmark.py` and `pythonpath = ["src"]` in `pyproject.toml`.
+
+Verification evidence (checked 2026-12-22 16:50 Riyadh):
+- `OMP_NUM_THREADS=2 /workspace/cascade-tree/.venv/bin/pytest tests/ -W error::FutureWarning -q` gave 188 passed, 0 failed.
+- `--dataset synthetic --backbone dummy --device cpu` exited 0 with verdict GO (pipeline check only, not evidence on real video).
+- `--dataset soccertrack-v2` on an empty folder exited 2 with the Hugging Face download hint.
+- No SAFF+ paths are referenced, and no token values are stored.
+
+Still open:
+- The real-data run needs SoccerTrack v2 downloaded (gated dataset, needs `HF_TOKEN`). No real-data Go/No-Go result exists yet.
+- The non-football generality check on `aisuko/ucf101-subset` has not been run on real data.
+- Review and merge `feat/soccertrack-benchmark` into `master` when Ahmed agrees.
 
 ---
 

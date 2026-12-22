@@ -27,3 +27,5 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Import this checkout's sources ahead of any editable install of another worktree.
+pythonpath = ["src"]
